@@ -42,7 +42,7 @@ label{display:block;margin:6px 0;color:var(--mu)}label input:not([type=checkbox]
 #ios{position:fixed;inset:0;z-index:60;background:#1d1530f2;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center}
 #ios button{color:#fff;background:#ffffff22;border-color:#ffffff55;padding:12px 18px;max-width:320px;width:100%}#ios img{width:280px;max-width:100%;display:block}
 </style></head><body>
-<div id="top"><button id="hm" title="Volver al inicio">🏠</button><b>🪄 Mundo AR</b><button id="m1" class="on">🌍 Escena libre</button><button id="m2">📚 Historias</button><input id="sn" value="Mi escena" title="Nombre de la escena">
+<div id="top"><button id="hm" title="Volver al inicio">🏠</button><button id="scan2" class="p">📡 Escanear</button><b>🪄 Mundo AR</b><button id="m1" class="on">🌍 Escena libre</button><button id="m2">📚 Historias</button><input id="sn" value="Mi escena" title="Nombre de la escena">
 <button id="mM" class="on" title="Mover">✥ Mover</button><button id="mR" title="Rotar">⟳ Rotar</button><button id="mS" title="Escalar">⤢ Escala</button>
 <button id="sv">💾 Guardar</button><button id="xp" title="Descarga el proyecto para abrirlo en el visor AR del celular">📤 Exportar</button><button id="ex" title="Copia la escena al portapapeles">📋 Copiar</button><button id="im" title="Pega una escena copiada">📥 Pegar</button><button id="pv">▶ Vista previa</button><button id="ar" class="p" style="display:none">Ver en AR</button></div>
 <div id="app">
@@ -52,6 +52,7 @@ label{display:block;margin:6px 0;color:var(--mu)}label input:not([type=checkbox]
 <div id="cv"></div>
 <div class="pn" id="pr"></div></div><div id="tt"></div>
 <div id="land"><div class="lw"><div class="lh">🪄</div><h1>Mundo AR</h1><p>Crea tus propias experiencias de realidad aumentada o míralas con la cámara ✨</p>
+<button id="scan" class="big go" style="width:100%;margin-top:14px;padding:18px">📡 Escanear mi espacio y colocar</button><p><small>Usa la escena que tienes en el editor · versión 5</small></p>
 <div class="lc"><button id="lc" class="big"><span>🎨</span><b>Crear</b><small>Arma escenas e historias con tus imágenes y modelos 3D</small></button>
 <button id="lo" class="big alt"><span>📱</span><b>Abrir en AR</b><small>Abre un proyecto exportado y míralo con la cámara</small></button></div>
 <div id="li" style="display:none"><b id="ln"></b><p id="lk"></p><div class="lr"><button id="lg" class="big go">▶ ¡Iniciar AR!</button><button id="le">✏️ Editar</button></div></div>
@@ -278,7 +279,7 @@ async function world(p){const cm=$('cm');$('cam').style.display='block';cm.textC
   onException:e=>{console.error(e);say('Error del escáner: '+(e&&e.message||e))}};
  const stop=()=>{live=false;try{XR8.stop();XR8.clearCameraPipelineModules()}catch(e){console.error(e)}if(ctx){ctx.sh.destroy();ctx.web.destroy();ctx.light.destroy()}window.THREE=prevT};
  sfn=stop;
- XR8.XrController.configure({scale:'absolute',enableWorldPoints:true,enableLighting:true});
+ XR8.XrController.configure({scale:'responsive',enableWorldPoints:true,enableLighting:true});
  XR8.addCameraPipelineModules([XR8.GlTextureRenderer.pipelineModule(),XR8.Threejs.pipelineModule(),XR8.XrController.pipelineModule(),mine]);
  XR8.run({canvas,allowedDevices:XR8.XrConfig.device().ANY})}
 function startWorld(p){world(p).catch(e=>{console.error(e);$('cx').onclick();alert('No se pudo iniciar la AR fija: '+(e&&e.message||e))})}
@@ -314,7 +315,7 @@ async function surface(p){let ok=false;try{ok=!!navigator.xr&&await navigator.xr
  JSON.parse(p.scene).objs.forEach(x=>{const o=mk(x,gl,nm,mixers);if(o){root.add(o);if(o.userData.ev.t!='none')tops.push(o)}});
  const ret=new T.Mesh(new T.RingGeometry(.12,.15,32).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x9b5de5}));ret.matrixAutoUpdate=false;ret.visible=false;scene.add(ret);
  renderer.xr.setReferenceSpaceType('local');$('cam').style.display='block';$('cm').textContent='Mueve el celular y toca para colocar';
- let s;try{$('cam').classList.add('xr');s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay','light-estimation','anchors','plane-detection'],domOverlay:{root:$('cam')}});await renderer.xr.setSession(s)}catch(e){console.error(e);$('cam').classList.remove('xr');renderer.dispose();$('mv').innerHTML='';return flat(p)}
+ let s;try{$('cam').classList.add('xr');s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay','light-estimation','anchors','plane-detection'],domOverlay:{root:$('cam')}});await renderer.xr.setSession(s)}catch(e){console.error(e);$('cam').classList.remove('xr');renderer.dispose();$('mv').innerHTML='';if(p.strict){$('cx').onclick();return why('El celular no abrió la AR: '+(e&&e.message||e)+'. Revisa que tenga instalados los Servicios de Google Play para RA y el permiso de cámara.')}return flat(p)}
  const hs=await s.requestHitTestSource({space:await s.requestReferenceSpace('viewer')}),ctl=renderer.xr.getController(0),rc=new T.Raycaster();scene.add(ctl);let placed=false;
  kl=window.ARKit.light(T,scene,renderer);
  ks=window.ARKit.space({T,scene,renderer,ret,light:kl,msg:t=>$('cm').textContent=t});
@@ -351,6 +352,14 @@ function setP(p){P=p;$('li').style.display='block';$('ln').textContent=p.name||'
 dget2().then(v=>{if(v){$('ll').style.display='inline-block';$('ll').onclick=()=>setP(v)}});
 if(iosOK()){const b=document.createElement('button');b.textContent='🍎 AR iPhone';b.className='p';b.onclick=()=>window.ARQuick.open(window.ARX.ser());$('top').appendChild(b)}
 if(iosOK()){const b=document.createElement('button');b.textContent='📍 AR fija';b.className='p';b.onclick=()=>window.ARWorld.open(window.ARX.ser());$('top').appendChild(b)}
+let xrOK=false;if(navigator.xr)navigator.xr.isSessionSupported('immersive-ar').then(v=>xrOK=v).catch(()=>{});
+function why(msg){const d=sheet();d.innerHTML='<h2>No se pudo escanear</h2><p></p><p style="font-size:12px;opacity:.8"></p>';const t=d.querySelectorAll('p');t[0].textContent=msg;
+ t[1].textContent='Datos para soporte → https: '+(isSecureContext?'sí':'NO')+' · cámara: '+(navigator.mediaDevices?'sí':'NO')+' · AR WebXR: '+(xrOK?'sí':'no')+' · '+navigator.userAgent;btn(d,'Cerrar',()=>d.remove())}
+function scan(){if(!isSecureContext||!navigator.mediaDevices)return why('Abre la página desde una dirección https:// directamente en Safari (iPhone) o Chrome (Android). Desde un archivo, una vista previa o dentro de WhatsApp no se puede usar la cámara.');
+ const p={scene:window.ARX.ser(),strict:true};if(P&&P.kind=='scene'&&$('li').style.display!='none'&&$('land').style.display!='none')p.scene=P.scene;
+ fromLand=$('land').style.display!='none';$('land').style.display='none';
+ if(xrOK)surface(p).catch(e=>{$('cx').onclick();why(String(e&&e.message||e))});else world(p).catch(e=>{console.error(e);$('cx').onclick();why(String(e&&e.message||e))})}
+$('scan').onclick=$('scan2').onclick=scan;
 $('lo').onclick=()=>$('lf').click();
 $('lf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const p=JSON.parse(await f.text());if(!p.arproj||(p.kind!='story'&&p.kind!='scene'))throw 0;setP(p);dset2(p)}catch(err){alert('Ese archivo no es un proyecto exportado desde aquí 🤔')}};
 $('le').onclick=()=>{if(P){window.ARX.imp(P);$('land').style.display='none'}};
