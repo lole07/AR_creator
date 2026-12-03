@@ -102,8 +102,9 @@ function controls(o){
  '<div class="f x"><button data-a="fine">🐢 Precisión</button>'+(o.space?'<button data-a="planes" class="on">▦ Planos</button><button data-a="shadow" class="on">🌑 Sombra</button>':'')+'</div>'+
  '<div class="f"><button data-a="lock">📌 Fijar</button><button data-a="min">▾ Ocultar controles</button></div>';
  o.host.append(layer,pn);
- let fine=1,mode='move',one=false,sel=null,locked=false,auto=true,multi=false,moved=0;const pts=new Map(),saved=new Map();
+ let lt=0,lx=0,ly=0,fine=1,mode='move',one=false,sel=null,locked=false,auto=true,multi=false,moved=0;const pts=new Map(),saved=new Map();
  const say=t=>o.msg&&o.msg(t);
+ const restore=()=>{saved.forEach(([p,q,s],n)=>{n.position.copy(p);n.quaternion.copy(q);n.scale.copy(s)});saved.clear()};
  const vis=n=>{while(n){if(!n.visible)return false;n=n.parent}return true};
  const ray=(px,py)=>{const c=o.getCam(),r=layer.getBoundingClientRect();c.updateWorldMatrix&&c.updateWorldMatrix(false,false);
   const inv=c.projectionMatrix.clone().invert(),a=new T.Vector3().setFromMatrixPosition(c.matrixWorld),b=new T.Vector3((px-r.left)/r.width*2-1,-(py-r.top)/r.height*2+1,.5).applyMatrix4(inv).applyMatrix4(c.matrixWorld);
@@ -128,17 +129,19 @@ function controls(o){
   else if(mode=='up')shift(n,f,f.up.multiplyScalar(-dy*k));
   else if(mode=='rot'){if(Math.abs(dx)>=Math.abs(dy))turn(n,f,f.up,dx*.012);else turn(n,f,f.right,dy*.012)}
   else size(n,Math.exp(-dy*.006))});
- const end=e=>{if(!pts.delete(e.pointerId))return;if(!pts.size&&!multi&&moved<8&&e.type=='pointerup'){const rc=ray(e.clientX,e.clientY);if(one&&!locked&&pickItem(rc)){o.tap(rc);return}if(!o.tap(rc)&&!locked&&o.empty)o.empty()}};
+ const end=e=>{if(!pts.delete(e.pointerId))return;if(!pts.size&&!multi&&moved<8&&e.type=='pointerup'){const now=performance.now(),dbl=now-lt<350&&Math.hypot(e.clientX-lx,e.clientY-ly)<40;lt=dbl?0:now;lx=e.clientX;ly=e.clientY;
+  if(dbl){if(locked)say('🔒 Está fijado: suéltalo para volverlo al centro');else if(o.center){saved.delete(o.getRoot());o.center()}else{restore();say('De vuelta al centro')}return}
+  const rc=ray(e.clientX,e.clientY);if(one&&!locked&&pickItem(rc)){o.tap(rc);return}if(!o.tap(rc)&&!locked&&o.empty)o.empty()}};
  layer.addEventListener('pointerup',end);layer.addEventListener('pointercancel',end);
  const noSel=e=>e.preventDefault();layer.addEventListener('beforexrselect',noSel);pn.addEventListener('beforexrselect',noSel);o.host.addEventListener('beforexrselect',noSel);
  pn.addEventListener('input',e=>o.light.setGain(+e.target.value));
  pn.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const m=b.dataset.m,a=b.dataset.a;
   if(m){mode=m;pn.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x==b))}
   else if(a=='target'){one=!one;sel=null;b.classList.toggle('on',one);b.textContent=one?'🧩 Un objeto':'🎬 Toda la escena';say(one?'Toca un objeto y arrástralo':'Ajustando toda la escena')}
-  else if(a=='reset'){saved.forEach(([p,q,s],n)=>{n.position.copy(p);n.quaternion.copy(q);n.scale.copy(s)});saved.clear();say('Posición restaurada')}
+  else if(a=='reset'){restore();say('Posición restaurada')}
   else if(a=='replace'){if(locked)say('Primero suelta el elemento (📌)');else if(o.replace){saved.delete(o.getRoot());o.replace()}}
   else if(a=='auto'){auto=!auto;b.classList.toggle('on',auto);o.light.setAuto(auto);say(!auto?'Luz fija':o.light.source()?'Usando la luz del entorno':'Este dispositivo aún no entrega datos de luz')}
-  else if(a=='lock'){locked=!locked;b.classList.toggle('on',locked);b.textContent=locked?'🔒 Fijado (soltar)':'📌 Fijar';say(locked?'Elemento fijado: los toques activan sus acciones':'Puedes volver a ajustarlo')}
+  else if(a=='lock'){locked=!locked;b.classList.toggle('on',locked);b.textContent=locked?'🔒 Fijado (soltar)':'📌 Fijar';say(locked?'🔒 Fijado en este lugar':'Suelto: arrastra, o toca dos veces para volverlo al centro');o.onLock&&o.onLock(locked)}
   else if(a=='min'||a=='fold'){const h=pn.classList.toggle('shut');pn.querySelector('.fold').textContent=h?'🎛 Ajustes ▴':'▾ Plegar menú'}
   else if(a=='fine'){fine=fine==1?.25:1;b.classList.toggle('on',fine<1);say(fine<1?'Modo precisión: movimientos suaves':'Velocidad normal')}
   else if(a=='planes')b.classList.toggle('on',o.space.togglePlanes());
@@ -162,13 +165,14 @@ function shadow(T,renderer,scene){
 function space(o){
  const T=o.T,sh=shadow(T,o.renderer,o.scene),MAX=1500,buf=new Float32Array(MAX*3),geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(buf,3));geo.setDrawRange(0,0);
  const dots=new T.Points(geo,new T.PointsMaterial({color:0x4ade80,size:.012}));dots.frustumCulled=false;o.scene.add(dots);
- const cells=new Set(),lines=new Map(),last=new T.Vector3();let n=0,stable=0,show=true,pending=false,anchor=null,ap=null,floor=0,ticket=0,said='',dead=false;
+ const cells=new Set(),lines=new Map(),last=new T.Vector3();let n=0,stable=0,show=true,pending=false,pin=false,anchor=null,ap=null,floor=0,ticket=0,said='',dead=false;
  const say=t=>{if(t!=said){said=t;o.msg(t)}};
- const drop=()=>{ticket++;if(anchor){try{anchor.delete()}catch(e){}}anchor=ap=null};
+ const drop=()=>{pin=false;ticket++;if(anchor){try{anchor.delete()}catch(e){}}anchor=ap=null};
  return{
-  ready:()=>stable>=12,togglePlanes(){return show=!show},toggleShadow:()=>sh.toggle(),
+  ready:()=>stable>=12,
+  pin(){pin=true},togglePlanes(){return show=!show},toggleShadow:()=>sh.toggle(),
   place(root){if(stable<12){said='';say('Aún escaneando: mantén el aro quieto hasta que se ponga verde');return false}
-   drop();root.position.setFromMatrixPosition(o.ret.matrix);floor=root.position.y;root.visible=true;pending=true;said='';say('Colocado ✔ Arrastra para ajustar · 📌 para fijarlo');return true},
+   drop();root.position.setFromMatrixPosition(o.ret.matrix);floor=root.position.y;root.visible=true;pending=true;said='';say('Colocado ✔ Arrastra para ajustar · 📌 fijar · 2 toques: centro');return true},
   frame(fr,res,root,placed){if(dead)return;const ref=o.renderer.xr.getReferenceSpace();
    const pose=res.length&&res[0].getPose(ref);
    if(pose){const m=new T.Matrix4().fromArray(pose.transform.matrix),p=new T.Vector3().setFromMatrixPosition(m),flat=new T.Vector3().setFromMatrixColumn(m,1).y>.9;
@@ -178,6 +182,7 @@ function space(o){
     if(!placed)say(stable<12?'Escaneando… mueve el celular despacio sobre la mesa ('+Math.min(100,Math.round(n/.6))+'%)':(flat?'✔ Superficie horizontal lista: toca para colocar':'✔ Plano inclinado o pared: toca para colocar'))
    }else{stable=0;if(!placed)say('Buscando superficies… apunta a una zona con textura y buena luz')}
    if(pending&&pose&&res[0].createAnchor){pending=false;const t=++ticket;res[0].createAnchor().then(a=>{if(dead||t!=ticket){a.delete();return}anchor=a}).catch(()=>{})}
+   if(pin&&placed){pin=false;pending=false;const t=++ticket;if(fr.createAnchor)fr.createAnchor(new XRRigidTransform({x:root.position.x,y:root.position.y,z:root.position.z}),ref).then(a=>{if(dead||t!=ticket){a.delete();return}if(anchor){try{anchor.delete()}catch(e){}}anchor=a;ap=null;o.msg('🔒 Anclado en este punto del espacio')}).catch(()=>o.msg('🔒 Fijado (este celular no permitió crear el ancla)'));else o.msg('🔒 Fijado (este celular no ofrece anclas)')}
    if(anchor&&(!fr.trackedAnchors||fr.trackedAnchors.has(anchor))){const q=fr.getPose(anchor.anchorSpace,ref);if(q){const c=new T.Vector3().copy(q.transform.position);if(ap){const d=c.clone().sub(ap);root.position.add(d);floor+=d.y}ap=c}}
    /* contornos de planos (solo si el navegador los entrega) */
    const found=fr.detectedPlanes;if(found){found.forEach(pl=>{const q=fr.getPose(pl.planeSpace,ref);if(!q)return;let e=lines.get(pl);
@@ -262,7 +267,7 @@ async function surface(p){let ok=false;try{ok=!!navigator.xr&&await navigator.xr
  const hs=await s.requestHitTestSource({space:await s.requestReferenceSpace('viewer')}),ctl=renderer.xr.getController(0),rc=new T.Raycaster();scene.add(ctl);let placed=false;
  kl=window.ARKit.light(T,scene,renderer);
  ks=window.ARKit.space({T,scene,renderer,ret,light:kl,msg:t=>$('cm').textContent=t});
- if(s.domOverlayState)kc=window.ARKit.controls({space:ks,T,host:$('cam'),light:kl,getCam:()=>renderer.xr.getCamera(camera).cameras[0]||camera,getRoot:()=>root,items:()=>root.children,
+ if(s.domOverlayState)kc=window.ARKit.controls({center:()=>put(),onLock:l=>{if(l&&placed)ks.pin()},space:ks,T,host:$('cam'),light:kl,getCam:()=>renderer.xr.getCamera(camera).cameras[0]||camera,getRoot:()=>root,items:()=>root.children,
   tap:r=>placed&&pk(r,tops),empty:()=>{if(!placed)put()},replace:()=>put(),msg:t=>$('cm').textContent=t});
  function put(){if(ks&&ks.place(root))placed=true}
  ctl.addEventListener('select',()=>{if(s.domOverlayState)return;if(placed){rc.ray.origin.setFromMatrixPosition(ctl.matrixWorld);rc.ray.direction.set(0,0,-1).applyMatrix4(new T.Matrix4().extractRotation(ctl.matrixWorld));if(pk(rc,tops))return}
@@ -283,8 +288,8 @@ async function flat(p){const cm=$('cm');$('cam').style.display='block';cm.textCo
  root.position.set(0,-.8,-2);const rc=new T.Raycaster(),pt=new T.Vector2();
  kl=window.ARKit.light(T,scene,renderer);
  kh=window.ARKit.shadow(T,renderer,scene);
- kc=window.ARKit.controls({T,host:$('cam'),light:kl,getCam:()=>camera,getRoot:()=>root,items:()=>root.children,tap:r=>pk(r,tops),empty:place,replace:place,msg:t=>cm.textContent=t});
- cm.textContent='Mira a tu alrededor y toca para mover la escena delante de ti';
+ kc=window.ARKit.controls({T,host:$('cam'),light:kl,getCam:()=>camera,getRoot:()=>root,items:()=>root.children,tap:r=>pk(r,tops),center:()=>{place();cm.textContent='De vuelta al centro'},replace:place,msg:t=>cm.textContent=t});
+ cm.textContent='Toca dos veces para traerlo al centro. Esta cámara sigue el giro del celular, no tus pasos';
  renderer.setAnimationLoop(()=>{if(dev){eu.set(dev.beta*DG,dev.alpha*DG,-dev.gamma*DG,'YXZ');camera.quaternion.setFromEuler(eu).multiply(q1).multiply(q0.setFromAxisAngle(zee,-((screen.orientation?screen.orientation.angle:0)*DG)));if(!first){first=true;place()}}
   kl&&kl.video(v,camera);kh&&kh.update(root,new T.Vector3(root.position.x,-.8,root.position.z),new T.Vector3(0,1,0),Math.max(1,root.scale.x),kl.dirVector());const d=clk.getDelta();mixers.forEach(m=>m.update(d));renderer.render(scene,camera)});
  sfn=()=>{stream.getTracks().forEach(t=>t.stop());removeEventListener(evn,on);renderer.setAnimationLoop(null);renderer.dispose()}}
@@ -409,7 +414,7 @@ $('ar').onclick=async()=>{const cam3=$('cam'),cm=$('cm');try{R.xr.enabled=true;R
  const hit=r=>{const h=r.intersectObjects(root.children.filter(c=>c.visible),true)[0];let o=h&&h.object;while(o&&o.parent!==root)o=o.parent;if(o){act(o.userData.ev);return true}return false};
  const put=()=>{if(xsp&&xsp.place(root))placed=true};
  xl=ARKit.light(THREE,S,R);xsp=ARKit.space({T:THREE,scene:S,renderer:R,ret,light:xl,msg:t=>cm.textContent=t});let kc=null;
- if(s.domOverlayState)kc=ARKit.controls({space:xsp,T:THREE,host:cam3,light:xl,getCam:()=>R.xr.getCamera(cam).cameras[0]||cam,getRoot:()=>root,items:()=>root.children,tap:r=>placed&&hit(r),empty:()=>{if(!placed)put()},replace:put,msg:t=>cm.textContent=t});
+ if(s.domOverlayState)kc=ARKit.controls({center:put,onLock:l=>{if(l&&placed)xsp.pin()},space:xsp,T:THREE,host:cam3,light:xl,getCam:()=>R.xr.getCamera(cam).cameras[0]||cam,getRoot:()=>root,items:()=>root.children,tap:r=>placed&&hit(r),empty:()=>{if(!placed)put()},replace:put,msg:t=>cm.textContent=t});
  const onSel=()=>{if(s.domOverlayState)return;if(placed){rc.ray.origin.setFromMatrixPosition(ctl.matrixWorld);rc.ray.direction.set(0,0,-1).applyMatrix4(new THREE.Matrix4().extractRotation(ctl.matrixWorld));if(hit(rc))return}put()};
  ctl.addEventListener('select',onSel);
  const stop=()=>{s.end().catch(()=>{})};$('cx').addEventListener('click',stop);
