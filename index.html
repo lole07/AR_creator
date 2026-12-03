@@ -161,11 +161,19 @@ function shadow(T,renderer,scene){
    l.position.copy(pos).addScaledVector(w,5*k);l.target.position.copy(pos);const c=l.shadow.camera;c.left=c.bottom=-2*k;c.right=c.top=2*k;c.near=.1*k;c.far=12*k;c.updateProjectionMatrix()},
   destroy(){scene.remove(l,l.target,fl);if(l.shadow.map)l.shadow.map.dispose();renderer.shadowMap.enabled=was;dirty()}}}
 
+/* malla visual: une cada punto escaneado con sus vecinos */
+function mesh(T,scene){
+ const g=new T.BufferGeometry(),l=new T.LineSegments(g,new T.LineBasicMaterial({color:0x7dd3fc,transparent:true,opacity:.5}));l.frustumCulled=false;scene.add(l);let at=0;
+ return{object:l,update(pts,max){const now=performance.now();if(now-at<500)return;at=now;const v=[];
+   pts.forEach((p,i)=>{const near=[];for(let j=0;j<pts.length;j++){if(j==i)continue;const d=p.distanceTo(pts[j]);if(d<max)near.push([d,j])}
+    near.sort((a,b)=>a[0]-b[0]).slice(0,3).forEach(([d,j])=>{const q=pts[j];v.push(p.x,p.y,p.z,q.x,q.y,q.z)})});
+   g.setAttribute('position',new T.Float32BufferAttribute(v,3))},
+  destroy(){scene.remove(l);g.dispose()}}}
 /* escaneo del espacio: superficies detectadas, retícula estable, anclaje y sombra */
 function space(o){
  const T=o.T,sh=shadow(T,o.renderer,o.scene),MAX=1500,buf=new Float32Array(MAX*3),geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(buf,3));geo.setDrawRange(0,0);
  const dots=new T.Points(geo,new T.PointsMaterial({color:0x4ade80,size:.012}));dots.frustumCulled=false;o.scene.add(dots);
- const cells=new Set(),lines=new Map(),last=new T.Vector3();let n=0,stable=0,show=true,pending=false,pin=false,anchor=null,ap=null,floor=0,ticket=0,said='',dead=false;
+ const web=mesh(T,o.scene),cloud=[],cells=new Set(),lines=new Map(),last=new T.Vector3();let n=0,stable=0,show=true,pending=false,pin=false,anchor=null,ap=null,floor=0,ticket=0,said='',dead=false;
  const say=t=>{if(t!=said){said=t;o.msg(t)}};
  const drop=()=>{pin=false;ticket++;if(anchor){try{anchor.delete()}catch(e){}}anchor=ap=null};
  return{
@@ -177,7 +185,7 @@ function space(o){
    const pose=res.length&&res[0].getPose(ref);
    if(pose){const m=new T.Matrix4().fromArray(pose.transform.matrix),p=new T.Vector3().setFromMatrixPosition(m),flat=new T.Vector3().setFromMatrixColumn(m,1).y>.9;
     stable=p.distanceTo(last)<.025?Math.min(stable+1,30):0;last.copy(p);
-    const key=Math.round(p.x*25)+','+Math.round(p.y*25)+','+Math.round(p.z*25);if(!cells.has(key)&&n<MAX){cells.add(key);buf.set([p.x,p.y,p.z],n*3);geo.setDrawRange(0,++n);geo.attributes.position.needsUpdate=true}
+    const key=Math.round(p.x*25)+','+Math.round(p.y*25)+','+Math.round(p.z*25);if(!cells.has(key)&&n<MAX){cells.add(key);cloud.push(p.clone());if(cloud.length>400)cloud.shift();buf.set([p.x,p.y,p.z],n*3);geo.setDrawRange(0,++n);geo.attributes.position.needsUpdate=true}
     o.ret.material.color.set(stable>=12?0x22c55e:0xfacc15);
     if(!placed)say(stable<12?'Escaneando… mueve el celular despacio sobre la mesa ('+Math.min(100,Math.round(n/.6))+'%)':(flat?'✔ Superficie horizontal lista: toca para colocar':'✔ Plano inclinado o pared: toca para colocar'))
    }else{stable=0;if(!placed)say('Buscando superficies… apunta a una zona con textura y buena luz')}
@@ -190,10 +198,10 @@ function space(o){
       if(e.at!==pl.lastChangedTime){e.at=pl.lastChangedTime;e.l.geometry.dispose();e.l.geometry=new T.BufferGeometry().setFromPoints(pl.polygon.map(v=>new T.Vector3(v.x,v.y,v.z)))}
       e.l.matrix.fromArray(q.transform.matrix);e.l.visible=show});
      lines.forEach((e,pl)=>{if(!found.has(pl)){o.scene.remove(e.l);lines.delete(pl)}})}
-   dots.visible=show;o.ret.visible=!!pose&&(!placed||show);
+   web.update(cloud,.12);web.object.visible=show;dots.visible=show;o.ret.visible=!!pose&&(!placed||show);
    sh.update(placed?root:null,new T.Vector3(root.position.x,floor,root.position.z),new T.Vector3(0,1,0),Math.max(1,root.scale.x),o.light.dirVector())},
-  destroy(){dead=true;drop();sh.destroy();o.scene.remove(dots);lines.forEach(e=>o.scene.remove(e.l));geo.dispose()}}}
-window.ARKit={light,controls,shadow,space};
+  destroy(){dead=true;drop();web.destroy();sh.destroy();o.scene.remove(dots);lines.forEach(e=>o.scene.remove(e.l));geo.dispose()}}}
+window.ARKit={light,controls,shadow,space,mesh};
 })();
 </script>
 <script type="module">
@@ -233,8 +241,51 @@ function pk(rc,tops){for(const h of rc.intersectObjects(tops.filter(vis),true)){
 const iosOK=()=>{const a=document.createElement('a');return!!(a.relList&&a.relList.supports&&a.relList.supports('ar'))};
 function sheet(){const old=$('ios');old&&old.remove();const d=document.createElement('div');d.id='ios';document.body.appendChild(d);return d}
 const btn=(d,t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;d.appendChild(b);return b};
-function choose(p){const d=sheet();d.innerHTML='<h2>¿Cómo quieres verlo?</h2><p>La AR de Apple detecta la mesa, proyecta sombras y deja el objeto fijo. No ejecuta enlaces ni animaciones.</p>';
- btn(d,'🍎 AR de Apple (se queda en la mesa)',()=>quick(p.scene,()=>choose(p)));
+let xr8Load=null;
+function loadXR8(){return xr8Load||(xr8Load=new Promise((ok,no)=>{const done=async()=>{try{await window.XR8.loadChunk('slam');ok(window.XR8)}catch(e){no(e)}};
+  if(window.XR8)return done();addEventListener('xrloaded',done,{once:true});const c=document.createElement('script');c.src='https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js';c.async=true;c.crossOrigin='anonymous';c.setAttribute('data-preload-chunks','slam');
+  c.onerror=()=>no(new Error('no se pudo descargar el motor de seguimiento'));document.head.appendChild(c);setTimeout(()=>no(new Error('el motor tardó demasiado en cargar')),30000)}).catch(e=>{xr8Load=null;throw e}))}
+async function world(p){const cm=$('cm');$('cam').style.display='block';cm.textContent='Cargando el escáner del espacio…';
+ /* iPhone: los permisos deben pedirse justo al tocar el botón */
+ await Promise.all([window.DeviceMotionEvent,window.DeviceOrientationEvent].map(E=>E&&E.requestPermission?E.requestPermission().catch(()=>{}):0));
+ const XR8=await loadXR8();if($('cam').style.display=='none')return;const prevT=window.THREE;window.THREE=T;
+ const canvas=document.createElement('canvas');canvas.width=innerWidth*Math.min(devicePixelRatio,2);canvas.height=innerHeight*Math.min(devicePixelRatio,2);canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%';$('mv').appendChild(canvas);
+ const root=new T.Group(),nm={},mixers=[],tops=[],gl=new GLTFLoader(),clk=new T.Clock(),cloud=new Map();let live=true,ctx=null,placed=false,stable=0,show=true,floor=0,hitAt=0,said='',gain=1,auto=true,expo=0;const last=new T.Vector3();
+ const say=t=>{if(t!=said){said=t;cm.textContent=t}};
+ const put=()=>{if(stable<5){said='';say('Aún escaneando: mueve el celular despacio hasta ver el aro verde');return}root.position.copy(ctx.ret.position);floor=root.position.y;root.visible=true;placed=true;said='';say('Colocado y fijo en el espacio ✔ Arrastra para ajustar · 📌 para bloquear')};
+ const mine={name:'mundoar',
+  onStart:()=>{const {scene,camera,renderer}=XR8.Threejs.xrScene(),amb=new T.AmbientLight(0xffffff,.8),sun=new T.DirectionalLight(0xffffff,.7);sun.position.set(1,3,1);
+   scene.add(root,amb,sun);root.visible=false;JSON.parse(p.scene).objs.forEach(x=>{const o=mk(x,gl,nm,mixers);if(o){root.add(o);if(o.userData.ev.t!='none')tops.push(o)}});
+   const ret=new T.Mesh(new T.RingGeometry(.07,.09,32).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xfacc15,side:2}));ret.visible=false;
+   const dots=new T.Points(new T.BufferGeometry(),new T.PointsMaterial({color:0x4ade80,size:.012}));dots.frustumCulled=false;scene.add(ret,dots);
+   const light=window.ARKit.light(T,scene,renderer),sh=window.ARKit.shadow(T,renderer,scene),web=window.ARKit.mesh(T,scene);
+   ctx={scene,camera,renderer,ret,dots,light,sh,web,amb,sun,at:0};
+   camera.position.set(0,1.4,0);XR8.XrController.updateCameraProjectionMatrix({origin:camera.position,facing:camera.quaternion});
+   const lc={setGain:v=>gain=v,setAuto:v=>auto=v,source:()=>'cam'};
+   kc=window.ARKit.controls({T,host:$('cam'),light:lc,getCam:()=>camera,getRoot:()=>root,items:()=>root.children,tap:r=>placed&&pk(r,tops),empty:()=>{if(!placed)put()},center:put,replace:put,
+    space:{togglePlanes:()=>show=!show,toggleShadow:()=>sh.toggle()},msg:t=>{said='';say(t)}})},
+  onUpdate:({processCpuResult})=>{if(!ctx||!live)return;const now=performance.now(),r=processCpuResult&&processCpuResult.reality;
+   if(r&&r.worldPoints){r.worldPoints.forEach(w=>cloud.set(w.id,new T.Vector3().copy(w.position)));while(cloud.size>350)cloud.delete(cloud.keys().next().value)}
+   if(r&&r.lighting)expo=r.lighting.exposure;const k=gain*(auto?Math.max(.4,Math.min(1.6,1+expo*.6)):1);ctx.amb.intensity=.8*k;ctx.sun.intensity=.7*k;
+   if(now-hitAt>100){hitAt=now;const h=XR8.XrController.hitTest(.5,.5,['FEATURE_POINT'])[0];
+    if(h){const v=new T.Vector3().copy(h.position);stable=v.distanceTo(last)<.06?Math.min(stable+1,12):0;last.copy(v);ctx.ret.position.lerp(v,ctx.ret.visible?.5:1);ctx.ret.visible=true}else{stable=0;ctx.ret.visible=false}
+    ctx.ret.material.color.set(stable>=5?0x22c55e:0xfacc15);if(!placed)say(stable>=5?'✔ Superficie lista: toca para colocar':'Escaneando el espacio… mueve el celular despacio ('+cloud.size+' puntos)')}
+   if(show&&now-ctx.at>500){ctx.at=now;const a=[...cloud.values()];ctx.dots.geometry.dispose();ctx.dots.geometry=new T.BufferGeometry().setFromPoints(a);ctx.web.update(a,.3)}
+   ctx.dots.visible=ctx.web.object.visible=show;if(placed&&!show)ctx.ret.visible=false;
+   ctx.sh.update(placed?root:null,new T.Vector3(root.position.x,floor,root.position.z),new T.Vector3(0,1,0),Math.max(1,root.scale.x),ctx.light.dirVector());
+   const d=clk.getDelta();mixers.forEach(m=>m.update(d))},
+  onCameraStatusChange:({status})=>{if(status=='failed')say('No se pudo abrir la cámara. Revisa los permisos de Safari o Chrome.')},
+  onException:e=>{console.error(e);say('Error del escáner: '+(e&&e.message||e))}};
+ const stop=()=>{live=false;try{XR8.stop();XR8.clearCameraPipelineModules()}catch(e){console.error(e)}if(ctx){ctx.sh.destroy();ctx.web.destroy();ctx.light.destroy()}window.THREE=prevT};
+ sfn=stop;
+ XR8.XrController.configure({scale:'absolute',enableWorldPoints:true,enableLighting:true});
+ XR8.addCameraPipelineModules([XR8.GlTextureRenderer.pipelineModule(),XR8.Threejs.pipelineModule(),XR8.XrController.pipelineModule(),mine]);
+ XR8.run({canvas,allowedDevices:XR8.XrConfig.device().ANY})}
+function startWorld(p){world(p).catch(e=>{console.error(e);$('cx').onclick();alert('No se pudo iniciar la AR fija: '+(e&&e.message||e))})}
+window.ARWorld={open:json=>startWorld({scene:json})};
+function choose(p){const d=sheet();d.innerHTML='<h2>¿Cómo quieres verlo?</h2><p>«Fijo en el espacio» escanea y deja la escena donde la pongas, con tus botones y animaciones. Es de 8th Wall y necesita internet.</p>';
+ btn(d,'📍 Fijo en el espacio (escanear)',()=>{d.remove();startWorld(p)});
+ if(iosOK())btn(d,'🍎 AR de Apple (sin botones)',()=>quick(p.scene,()=>choose(p)));
  btn(d,'📷 Cámara con botones y acciones',()=>{d.remove();flat(p).catch(e=>{$('cx').onclick();alert('No se pudo abrir la cámara: '+e.message)})});
  btn(d,'Cancelar',()=>{d.remove();$('cx').onclick()})}
 async function usdz(json){
@@ -256,7 +307,7 @@ async function quick(json,back){const d=sheet();d.innerHTML='<p>Preparando el mo
   a.appendChild(im);d.appendChild(a)}catch(e){console.error(e);d.innerHTML='<p>No se pudo preparar el modelo: '+String(e.message||e).replace(/</g,'')+'</p>'}
  btn(d,'Volver',close)}
 window.ARQuick={ok:iosOK,open:json=>quick(json)};
-async function surface(p){let ok=false;try{ok=!!navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar')}catch(e){}if(!ok)return iosOK()?choose(p):flat(p);
+async function surface(p){let ok=false;try{ok=!!navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar')}catch(e){}if(!ok)return choose(p);
  const renderer=new T.WebGLRenderer({antialias:true,alpha:true});renderer.xr.enabled=true;renderer.setSize(innerWidth,innerHeight);$('mv').appendChild(renderer.domElement);
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,innerWidth/innerHeight,.01,40),root=new T.Group(),nm={},mixers=[],tops=[],gl=new GLTFLoader(),clk=new T.Clock();
  scene.add(new T.AmbientLight(0xffffff,.9),root);root.visible=false;
@@ -299,6 +350,7 @@ const dset2=async v=>{try{(await idb2()).transaction('k','readwrite').objectStor
 function setP(p){P=p;$('li').style.display='block';$('ln').textContent=p.name||'Proyecto';$('lk').textContent=p.kind=='story'?'📚 Historia con '+p.items.length+' imagen(es): apunta la cámara a ellas':'🌍 Escena libre: colócala sobre una superficie'}
 dget2().then(v=>{if(v){$('ll').style.display='inline-block';$('ll').onclick=()=>setP(v)}});
 if(iosOK()){const b=document.createElement('button');b.textContent='🍎 AR iPhone';b.className='p';b.onclick=()=>window.ARQuick.open(window.ARX.ser());$('top').appendChild(b)}
+if(iosOK()){const b=document.createElement('button');b.textContent='📍 AR fija';b.className='p';b.onclick=()=>window.ARWorld.open(window.ARX.ser());$('top').appendChild(b)}
 $('lo').onclick=()=>$('lf').click();
 $('lf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const p=JSON.parse(await f.text());if(!p.arproj||(p.kind!='story'&&p.kind!='scene'))throw 0;setP(p);dset2(p)}catch(err){alert('Ese archivo no es un proyecto exportado desde aquí 🤔')}};
 $('le').onclick=()=>{if(P){window.ARX.imp(P);$('land').style.display='none'}};
