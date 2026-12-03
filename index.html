@@ -41,6 +41,7 @@ label{display:block;margin:6px 0;color:var(--mu)}label input:not([type=checkbox]
 #arp{max-height:62vh;overflow:auto}
 #ios{position:fixed;inset:0;z-index:60;background:#1d1530f2;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center}
 #ios button{color:#fff;background:#ffffff22;border-color:#ffffff55;padding:12px 18px;max-width:320px;width:100%}#ios img{width:280px;max-width:100%;display:block}
+#arp .tray{display:none;flex-wrap:wrap}#arp .tray.open{display:flex}#arp .tray button{flex:1 0 30%}#arp.shut .tray{display:none}
 </style></head><body>
 <div id="top"><button id="hm" title="Volver al inicio">🏠</button><button id="scan2" class="p">📡 Escanear</button><b>🪄 Mundo AR</b><button id="m1" class="on">🌍 Escena libre</button><button id="m2">📚 Historias</button><input id="sn" value="Mi escena" title="Nombre de la escena">
 <button id="mM" class="on" title="Mover">✥ Mover</button><button id="mR" title="Rotar">⟳ Rotar</button><button id="mS" title="Escalar">⤢ Escala</button>
@@ -52,7 +53,7 @@ label{display:block;margin:6px 0;color:var(--mu)}label input:not([type=checkbox]
 <div id="cv"></div>
 <div class="pn" id="pr"></div></div><div id="tt"></div>
 <div id="land"><div class="lw"><div class="lh">🪄</div><h1>Mundo AR</h1><p>Crea tus propias experiencias de realidad aumentada o míralas con la cámara ✨</p>
-<button id="scan" class="big go" style="width:100%;margin-top:14px;padding:18px">📡 Escanear mi espacio y colocar</button><p><small>Usa la escena que tienes en el editor · versión 5</small></p>
+<button id="scan" class="big go" style="width:100%;margin-top:14px;padding:18px">📡 Escanear mi espacio y colocar</button><p><small>Usa la escena que tienes en el editor · versión 6</small></p>
 <div class="lc"><button id="lc" class="big"><span>🎨</span><b>Crear</b><small>Arma escenas e historias con tus imágenes y modelos 3D</small></button>
 <button id="lo" class="big alt"><span>📱</span><b>Abrir en AR</b><small>Abre un proyecto exportado y míralo con la cámara</small></button></div>
 <div id="li" style="display:none"><b id="ln"></b><p id="lk"></p><div class="lr"><button id="lg" class="big go">▶ ¡Iniciar AR!</button><button id="le">✏️ Editar</button></div></div>
@@ -111,7 +112,11 @@ function controls(o){
   const inv=c.projectionMatrix.clone().invert(),a=new T.Vector3().setFromMatrixPosition(c.matrixWorld),b=new T.Vector3((px-r.left)/r.width*2-1,-(py-r.top)/r.height*2+1,.5).applyMatrix4(inv).applyMatrix4(c.matrixWorld);
   return new T.Raycaster(a,b.sub(a).normalize())};
  const pickItem=rc=>{const list=o.items().filter(vis);const h=rc.intersectObjects(list,true)[0];let n=h&&h.object;while(n&&!list.includes(n))n=n.parent;return n||null};
- const target=()=>{const n=one?sel:o.getRoot();return n&&vis(n)?n:null};
+ let box=null,pz=null;
+ const target=()=>{if(pz&&pz.viewing())return pz.viewing();const n=one?sel:o.getRoot();if(n&&one&&n.userData.fixed){say('📍 Esa pieza está fijada');return null}return n&&vis(n)?n:null};
+ const mark=()=>{if(box){box.parent&&box.parent.remove(box);box=null}if(sel&&sel.parent&&o.pieces){box=new T.BoxHelper(sel,sel.userData.fixed?0x22c55e:0xfacc15);o.getRoot().parent.add(box)}
+  if(pz){const f=!!(sel&&sel.userData.fixed);pz.button().textContent=f?'🔓 Soltar pieza':'📍 Fijar pieza';pz.button().classList.toggle('on',f)}};
+ const select=n=>{sel=n;if(n&&!one){one=true;const b=pn.querySelector('[data-a=target]');b.classList.add('on');b.textContent='🧩 Un objeto'}mark()};
  const keep=n=>{if(!saved.has(n))saved.set(n,[n.position.clone(),n.quaternion.clone(),n.scale.clone()])};
  const frameOf=n=>{n.updateWorldMatrix(true,false);const pq=n.parent.getWorldQuaternion(new T.Quaternion()),cm=o.getCam().matrixWorld;
   const up=new T.Vector3(0,1,0).applyQuaternion(one||o.localUp?pq:new T.Quaternion()).normalize();
@@ -120,9 +125,13 @@ function controls(o){
  const shift=(n,f,d)=>{n.position.copy(n.parent.worldToLocal(f.pos.clone().add(d)))};
  const turn=(n,f,axis,ang)=>{const q=new T.Quaternion().setFromAxisAngle(axis,ang),l=f.pq.clone().invert().multiply(q).multiply(f.pq);n.quaternion.premultiply(l)};
  const size=(n,k)=>{const s=n.scale.x*k;if(s>.03&&s<30)n.scale.multiplyScalar(k)};
- layer.addEventListener('pointerdown',e=>{try{layer.setPointerCapture(e.pointerId)}catch(x){}if(!pts.size){multi=false;moved=0;if(one&&!locked){const n=pickItem(ray(e.clientX,e.clientY));if(n){sel=n;say('Elegido: '+((n.userData&&n.userData.name)||'objeto'))}}}pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size>1)multi=true});
+ layer.addEventListener('pointerdown',e=>{try{layer.setPointerCapture(e.pointerId)}catch(x){}if(!pts.size){multi=false;moved=0;if(one&&!locked&&!(pz&&pz.viewing())){const n=pickItem(ray(e.clientX,e.clientY));if(n){sel=n;mark();say('Elegido: '+((n.userData&&n.userData.name)||'objeto'))}}}pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size>1)multi=true});
  layer.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const before=[...pts.values()].map(v=>v.slice()),rx=e.clientX-p[0],ry=e.clientY-p[1],dx=rx*fine,dy=ry*fine;p[0]=e.clientX;p[1]=e.clientY;moved+=Math.hypot(rx,ry);
-  if(locked||(!multi&&moved<8))return;const n=target();if(!n)return;keep(n);const f=frameOf(n),after=[...pts.values()];
+  const seen=pz&&pz.viewing();if((locked&&!seen)||(!multi&&moved<8))return;const n=target();if(!n)return;if(!seen)keep(n);const f=frameOf(n),after=[...pts.values()];if(box)setTimeout(()=>box&&box.update(),0);
+  if(seen){const cm=o.getCam().matrixWorld,mid=new T.Box3().setFromObject(n).getCenter(new T.Vector3());
+   if(after.length>1){const g=a=>Math.hypot(a[1][0]-a[0][0],a[1][1]-a[0][1]),d0=g(before);if(d0>10)n.scale.multiplyScalar(g(after)/d0)}
+   else{turn(n,f,new T.Vector3().setFromMatrixColumn(cm,1).normalize(),rx*.012);turn(n,f,new T.Vector3().setFromMatrixColumn(cm,0).normalize(),ry*.012)}
+   n.updateWorldMatrix(false,true);const now=new T.Box3().setFromObject(n).getCenter(new T.Vector3());shift(n,{pos:n.getWorldPosition(new T.Vector3())},mid.sub(now));return}
   if(after.length>1){const g=a=>[Math.hypot(a[1][0]-a[0][0],a[1][1]-a[0][1]),Math.atan2(a[1][1]-a[0][1],a[1][0]-a[0][0])],[d0,a0]=g(before),[d1,a1]=g(after);
    if(d0>10)size(n,Math.pow(d1/d0,fine));turn(n,f,f.up,-fine*Math.atan2(Math.sin(a1-a0),Math.cos(a1-a0)));return}
   const k=f.dist*1.3/innerHeight;
@@ -130,11 +139,13 @@ function controls(o){
   else if(mode=='up')shift(n,f,f.up.multiplyScalar(-dy*k));
   else if(mode=='rot'){if(Math.abs(dx)>=Math.abs(dy))turn(n,f,f.up,dx*.012);else turn(n,f,f.right,dy*.012)}
   else size(n,Math.exp(-dy*.006))});
- const end=e=>{if(!pts.delete(e.pointerId))return;if(!pts.size&&!multi&&moved<8&&e.type=='pointerup'){const now=performance.now(),dbl=now-lt<350&&Math.hypot(e.clientX-lx,e.clientY-ly)<40;lt=dbl?0:now;lx=e.clientX;ly=e.clientY;
+ const end=e=>{if(!pts.delete(e.pointerId))return;if(!pts.size&&!multi&&moved<8&&e.type=='pointerup'&&!(pz&&pz.viewing())){const now=performance.now(),dbl=now-lt<350&&Math.hypot(e.clientX-lx,e.clientY-ly)<40;lt=dbl?0:now;lx=e.clientX;ly=e.clientY;
+  if(dbl&&one&&sel&&o.pieces){const w=o.pieces.spot();if(locked||sel.userData.fixed)say('📍 Está fijada: suéltala para moverla');else if(w){sel.parent.updateWorldMatrix(true,false);sel.position.copy(sel.parent.worldToLocal(w.clone()));mark();say('Pieza llevada al aro')}return}
   if(dbl){if(locked)say('🔒 Está fijado: suéltalo para volverlo al centro');else if(o.center){saved.delete(o.getRoot());o.center()}else{restore();say('De vuelta al centro')}return}
   const rc=ray(e.clientX,e.clientY);if(one&&!locked&&pickItem(rc)){o.tap(rc);return}if(!o.tap(rc)&&!locked&&o.empty)o.empty()}};
  layer.addEventListener('pointerup',end);layer.addEventListener('pointercancel',end);
  const noSel=e=>e.preventDefault();layer.addEventListener('beforexrselect',noSel);pn.addEventListener('beforexrselect',noSel);o.host.addEventListener('beforexrselect',noSel);
+ if(o.pieces)pz=pieces({T,o,pn,say,select,mark,selected:()=>sel&&sel.parent?sel:null});
  pn.addEventListener('input',e=>o.light.setGain(+e.target.value));
  pn.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const m=b.dataset.m,a=b.dataset.a;
   if(m){mode=m;pn.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x==b))}
@@ -147,7 +158,7 @@ function controls(o){
   else if(a=='fine'){fine=fine==1?.25:1;b.classList.toggle('on',fine<1);say(fine<1?'Modo precisión: movimientos suaves':'Velocidad normal')}
   else if(a=='planes')b.classList.toggle('on',o.space.togglePlanes());
   else if(a=='shadow')b.classList.toggle('on',o.space.toggleShadow());});
- return{destroy(){layer.remove();pn.remove();o.host.removeEventListener('beforexrselect',noSel)}}}
+ return{destroy(){pz&&pz.close();if(box&&box.parent)box.parent.remove(box);layer.remove();pn.remove();o.host.removeEventListener('beforexrselect',noSel)}}}
 /* sombra proyectada sobre la superficie */
 function shadow(T,renderer,scene){
  const was=renderer.shadowMap.enabled,dirty=()=>scene.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>m.needsUpdate=true)});
@@ -199,10 +210,48 @@ function space(o){
       if(e.at!==pl.lastChangedTime){e.at=pl.lastChangedTime;e.l.geometry.dispose();e.l.geometry=new T.BufferGeometry().setFromPoints(pl.polygon.map(v=>new T.Vector3(v.x,v.y,v.z)))}
       e.l.matrix.fromArray(q.transform.matrix);e.l.visible=show});
      lines.forEach((e,pl)=>{if(!found.has(pl)){o.scene.remove(e.l);lines.delete(pl)}})}
-   web.update(cloud,.12);web.object.visible=show;dots.visible=show;o.ret.visible=!!pose&&(!placed||show);
+   web.update(cloud,.12);web.object.visible=show;dots.visible=show;o.ret.visible=!!pose;
    sh.update(placed?root:null,new T.Vector3(root.position.x,floor,root.position.z),new T.Vector3(0,1,0),Math.max(1,root.scale.x),o.light.dirVector())},
   destroy(){dead=true;drop();web.destroy();sh.destroy();o.scene.remove(dots);lines.forEach(e=>o.scene.remove(e.l));geo.dispose()}}}
-window.ARKit={light,controls,shadow,space,mesh};
+/* piezas: poner varios elementos en el mundo, fijarlos uno a uno e inspeccionarlos */
+function pieces(c){
+ const T=c.T,P=c.o.pieces,pn=c.pn;let view=null,count=0;
+ const bar=document.createElement('div'),tray=document.createElement('div'),own=document.createElement('div'),file=document.createElement('input');
+ bar.className=own.className='f x';tray.className='f tray';file.type='file';file.accept='.glb';file.hidden=true;
+ bar.innerHTML='<button data-p="tray">➕ Piezas</button><button data-p="look">🔍 Inspeccionar</button>';
+ own.innerHTML='<button data-p="fix">📍 Fijar pieza</button><button data-p="dup">📄 Duplicar</button><button data-p="del">🗑 Quitar</button>';
+ const mat=col=>new T.MeshStandardMaterial({color:col,roughness:.5}),part=(g,geo,col,y)=>{const m=new T.Mesh(geo,mat(col));m.position.y=y;g.add(m)};
+ const KIT={'🟦 Cubo':g=>part(g,new T.BoxGeometry(.1,.1,.1),0x38bdf8,.05),'⚪ Esfera':g=>part(g,new T.SphereGeometry(.055,32,24),0xf1f5f9,.055),
+  '🔴 Ficha':g=>part(g,new T.CylinderGeometry(.05,.05,.025,32),0xef4444,.0125),'♟ Peón':g=>{part(g,new T.CylinderGeometry(.025,.05,.1,24),0xa855f7,.05);part(g,new T.SphereGeometry(.032,24,16),0xa855f7,.125)},
+  '🎲 Torre':g=>{part(g,new T.BoxGeometry(.08,.16,.08),0xfacc15,.08);part(g,new T.BoxGeometry(.11,.035,.11),0xf59e0b,.175)}};
+ tray.innerHTML=Object.keys(KIT).map(k=>'<button data-k="'+k+'">'+k+'</button>').join('')+'<button data-p="glb">📦 Personaje .glb</button>';
+ pn.insertBefore(bar,pn.children[1]);bar.after(tray,own,file);
+ function add(obj){const w=P.spot(),root=c.o.getRoot();if(!w||!root||!root.visible){c.say('Primero coloca la escena y apunta hasta ver el aro');return false}
+  root.add(obj);root.updateWorldMatrix(true,false);obj.position.copy(root.worldToLocal(w.clone()));c.select(obj);c.say(obj.userData.name+' puesto en el aro. Arrástralo y toca 📍 Fijar pieza');return true}
+ /* clona sin arrastrar las referencias internas de userData */
+ function copy(n){const keep=[];n.traverse(o=>{keep.push([o,o.userData]);o.userData={}});let k;try{k=n.clone(true)}finally{keep.forEach(([o,u])=>o.userData=u)}k.userData={...n.userData,fixed:false};return k}
+ function close(){if(!view)return;const{n,p,q,s,vis}=view;n.position.copy(p);n.quaternion.copy(q);n.scale.copy(s);vis.forEach(([o,v])=>o.visible=v);view=null;bar.lastChild.textContent='🔍 Inspeccionar';bar.lastChild.classList.remove('on');c.say('La pieza volvió a su sitio')}
+ function look(){if(view)return close();const n=c.selected();if(!n)return c.say('Toca primero la pieza que quieres inspeccionar');
+  const root=c.o.getRoot(),cm=c.o.getCam().matrixWorld;view={n,p:n.position.clone(),q:n.quaternion.clone(),s:n.scale.clone(),vis:root.children.map(o=>[o,o.visible])};
+  root.children.forEach(o=>{if(o!==n&&!o.isLight)o.visible=false});n.updateWorldMatrix(true,true);
+  const box=new T.Box3().setFromObject(n),size=box.getSize(new T.Vector3()),mid=box.getCenter(new T.Vector3()),cam=new T.Vector3().setFromMatrixPosition(cm),
+   front=cam.add(new T.Vector3().setFromMatrixColumn(cm,2).normalize().multiplyScalar(-.55)),k=.2/Math.max(size.x,size.y,size.z,.001),off=n.getWorldPosition(new T.Vector3()).sub(mid).multiplyScalar(k);
+  n.scale.multiplyScalar(k);root.updateWorldMatrix(true,false);n.position.copy(root.worldToLocal(front.add(off)));
+  bar.lastChild.textContent='✖ Cerrar inspección';bar.lastChild.classList.add('on');c.say('Inspeccionando '+(n.userData.name||'pieza')+': arrastra para girar, pellizca para acercar')}
+ pn.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k,a=b.dataset.p;
+  if(view&&(k||(a&&a!='look')))close();
+  if(k){const g=new T.Group();KIT[k](g);g.userData={name:k.slice(k.indexOf(' ')+1)+' '+(++count),ev:{t:'none'}};if(add(g))tray.classList.remove('open');return}
+  if(!a)return;if(a=='tray')return void tray.classList.toggle('open');if(a=='look')return look();if(a=='glb')return file.click();
+  const n=c.selected();if(!n)return c.say('Toca primero una pieza');
+  if(a=='fix'){n.userData.fixed=!n.userData.fixed;c.mark()}
+  else if(a=='dup'){let skin=false;n.traverse(o=>{if(o.isSkinnedMesh)skin=true});if(skin)return c.say('Este personaje animado no se puede duplicar; súbelo otra vez');const d=copy(n);d.userData.name=(n.userData.name||'Pieza')+' copia';add(d)}
+  else if(a=='del'){n.parent.remove(n);c.select(null);c.say('Pieza quitada')}});
+ file.onchange=()=>{const f=file.files[0];file.value='';if(!f)return;c.say('Cargando personaje…');const url=URL.createObjectURL(f);
+  P.loader().load(url,g=>{const m=g.scene,b=new T.Box3().setFromObject(m),z=b.getSize(new T.Vector3()),mid=b.getCenter(new T.Vector3()),k=.25/Math.max(z.x,z.y,z.z,.001),w=new T.Group();
+   m.scale.multiplyScalar(k);m.position.set((m.position.x-mid.x)*k,(m.position.y-b.min.y)*k,(m.position.z-mid.z)*k);w.add(m);w.userData={name:f.name.replace(/\.glb$/i,''),ev:{t:'none'}};
+   if(g.animations.length){const x=new T.AnimationMixer(m);x.clipAction(g.animations[0]).play();P.mixers.push(x)}add(w);URL.revokeObjectURL(url)},undefined,()=>c.say('No se pudo leer. Usa un .glb sin compresión Draco'))};
+ return{viewing:()=>view&&view.n,close,button:()=>own.firstChild}}
+window.ARKit={light,controls,shadow,space,mesh,pieces};
 })();
 </script>
 <script type="module">
@@ -263,7 +312,7 @@ async function world(p){const cm=$('cm');$('cam').style.display='block';cm.textC
    ctx={scene,camera,renderer,ret,dots,light,sh,web,amb,sun,at:0};
    camera.position.set(0,1.4,0);XR8.XrController.updateCameraProjectionMatrix({origin:camera.position,facing:camera.quaternion});
    const lc={setGain:v=>gain=v,setAuto:v=>auto=v,source:()=>'cam'};
-   kc=window.ARKit.controls({T,host:$('cam'),light:lc,getCam:()=>camera,getRoot:()=>root,items:()=>root.children,tap:r=>placed&&pk(r,tops),empty:()=>{if(!placed)put()},center:put,replace:put,
+   kc=window.ARKit.controls({pieces:{mixers,loader:()=>gl,spot:()=>stable>=5?ret.position.clone():null},T,host:$('cam'),light:lc,getCam:()=>camera,getRoot:()=>root,items:()=>root.children,tap:r=>placed&&pk(r,tops),empty:()=>{if(!placed)put()},center:put,replace:put,
     space:{togglePlanes:()=>show=!show,toggleShadow:()=>sh.toggle()},msg:t=>{said='';say(t)}})},
   onUpdate:({processCpuResult})=>{if(!ctx||!live)return;const now=performance.now(),r=processCpuResult&&processCpuResult.reality;
    if(r&&r.worldPoints){r.worldPoints.forEach(w=>cloud.set(w.id,new T.Vector3().copy(w.position)));while(cloud.size>350)cloud.delete(cloud.keys().next().value)}
@@ -272,7 +321,7 @@ async function world(p){const cm=$('cm');$('cam').style.display='block';cm.textC
     if(h){const v=new T.Vector3().copy(h.position);stable=v.distanceTo(last)<.06?Math.min(stable+1,12):0;last.copy(v);ctx.ret.position.lerp(v,ctx.ret.visible?.5:1);ctx.ret.visible=true}else{stable=0;ctx.ret.visible=false}
     ctx.ret.material.color.set(stable>=5?0x22c55e:0xfacc15);if(!placed)say(stable>=5?'✔ Superficie lista: toca para colocar':'Escaneando el espacio… mueve el celular despacio ('+cloud.size+' puntos)')}
    if(show&&now-ctx.at>500){ctx.at=now;const a=[...cloud.values()];ctx.dots.geometry.dispose();ctx.dots.geometry=new T.BufferGeometry().setFromPoints(a);ctx.web.update(a,.3)}
-   ctx.dots.visible=ctx.web.object.visible=show;if(placed&&!show)ctx.ret.visible=false;
+   ctx.dots.visible=ctx.web.object.visible=show;if(placed&&!show)ctx.ret.visible=stable>=5;
    ctx.sh.update(placed?root:null,new T.Vector3(root.position.x,floor,root.position.z),new T.Vector3(0,1,0),Math.max(1,root.scale.x),ctx.light.dirVector());
    const d=clk.getDelta();mixers.forEach(m=>m.update(d))},
   onCameraStatusChange:({status})=>{if(status=='failed')say('No se pudo abrir la cámara. Revisa los permisos de Safari o Chrome.')},
@@ -319,7 +368,7 @@ async function surface(p){let ok=false;try{ok=!!navigator.xr&&await navigator.xr
  const hs=await s.requestHitTestSource({space:await s.requestReferenceSpace('viewer')}),ctl=renderer.xr.getController(0),rc=new T.Raycaster();scene.add(ctl);let placed=false;
  kl=window.ARKit.light(T,scene,renderer);
  ks=window.ARKit.space({T,scene,renderer,ret,light:kl,msg:t=>$('cm').textContent=t});
- if(s.domOverlayState)kc=window.ARKit.controls({center:()=>put(),onLock:l=>{if(l&&placed)ks.pin()},space:ks,T,host:$('cam'),light:kl,getCam:()=>renderer.xr.getCamera(camera).cameras[0]||camera,getRoot:()=>root,items:()=>root.children,
+ if(s.domOverlayState)kc=window.ARKit.controls({pieces:{mixers,loader:()=>gl,spot:()=>ks&&ks.ready()?new T.Vector3().setFromMatrixPosition(ret.matrix):null},center:()=>put(),onLock:l=>{if(l&&placed)ks.pin()},space:ks,T,host:$('cam'),light:kl,getCam:()=>renderer.xr.getCamera(camera).cameras[0]||camera,getRoot:()=>root,items:()=>root.children,
   tap:r=>placed&&pk(r,tops),empty:()=>{if(!placed)put()},replace:()=>put(),msg:t=>$('cm').textContent=t});
  function put(){if(ks&&ks.place(root))placed=true}
  ctl.addEventListener('select',()=>{if(s.domOverlayState)return;if(placed){rc.ray.origin.setFromMatrixPosition(ctl.matrixWorld);rc.ray.direction.set(0,0,-1).applyMatrix4(new T.Matrix4().extractRotation(ctl.matrixWorld));if(pk(rc,tops))return}
