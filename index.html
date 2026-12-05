@@ -124,6 +124,10 @@ label input:focus,label select:focus,.r3 input:focus{outline:none;border-color:v
 #arp.shut .seg{display:none!important}
 #cs span.quiet{opacity:0;transition:opacity .8s}
 #cam{touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#arp[data-ph=scan]{display:block}
+#arp[data-ph=scan] .more{display:none}
+#arp[data-ph=scan] .bar [data-v~=scan]{display:flex}
+#arp .bar [data-a=place]{min-height:52px;font-size:14px}
 </style></head><body>
 <div id="top"><button id="hm" title="Volver al inicio">🏠</button><b>🪄 Mundo AR</b><button id="m1" class="on">🌍 Escena libre</button><button id="m2">📚 Historias</button><input id="sn" value="Mi escena" title="Nombre de la escena">
 <button id="mM" class="on" title="Mover">✥ Mover</button><button id="mR" title="Rotar">⟳ Rotar</button><button id="mS" title="Escalar">⤢ Escala</button>
@@ -198,7 +202,7 @@ function controls(o){
  const T=o.T,layer=document.createElement('div'),pn=document.createElement('div'),hud=document.createElement('div');layer.id='arl';pn.id='arp';hud.id='arh';
  const B=(a,i,t,on,v)=>'<button data-a="'+a+'"'+(on?' class="on"':'')+(v?' data-v="'+v+'"':'')+'><i>'+i+'</i><span>'+t+'</span></button>';
  pn.innerHTML='<div class="seg x" style="--i:0"><button data-m="move" class="on"><i>✥</i><span>Mover</span></button><button data-m="up"><i>↕</i><span>Altura</span></button><button data-m="rot"><i>⟳</i><span>Rotar</span></button><button data-m="size"><i>⤢</i><span>Tamaño</span></button></div>'+
- '<div class="bar">'+B('fold','▾','Ocultar',0,'locked live')+B('edit','✋','Editar',0,'locked')+B('repos','📍','Reposicionar',0,'locked')+B('confirm','✔','Confirmar',1,'repos')+B('cancel','✕','Cancelar',0,'repos')+B('lock','📌','Fijar',0,'live')+B('more','⋯','Más',0,'locked live')+'</div>'+
+ '<div class="bar">'+B('fold','▾','Ocultar',0,'locked live')+B('edit','✋','Editar',0,'locked')+B('repos','📍','Reposicionar',0,'locked')+B('place','📍','Colocar',1,'scan repos')+B('cancel','✕','Cancelar',0,'repos')+B('lock','📌','Fijar',0,'live')+B('more','⋯','Más',0,'locked live')+'</div>'+
  '<div class="more x"><div class="mi"><div class="f">'+B('target','🎬','Toda la escena')+B('reset','↺','Restaurar')+B('replace','📍','Recolocar')+'</div>'+
  '<div class="f">'+B('auto','💡','Luz real',1)+'<input type="range" min="0.2" max="2.5" step="0.05" value="1" aria-label="Intensidad de luz"></div>'+
  '<div class="f">'+B('fine','🐢','Precisión')+(o.space?B('planes','▦','Planos',1)+B('shadow','🌑','Sombra',1)+B('occ','🕶','Oclusión',1):'')+'</div></div></div>';
@@ -209,9 +213,9 @@ function controls(o){
  const vis=n=>{while(n){if(!n.visible)return false;n=n.parent}return true};
  const show=t=>{hud.textContent=t;hud.classList.add('s');clearTimeout(hudT);hudT=setTimeout(()=>hud.classList.remove('s'),850)};
  const vib=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
- const render=()=>{const ph=phase();if(ph!=lastPh){lastPh=ph;if(ph=='repos'){edit=false;picked=picked;pn.classList.remove('shut','open');const eb=pn.querySelector('[data-a=edit]');if(eb)setL(eb,'✋','Editar')}if(ph=='scan')pn.classList.remove('open')}
+ const render=()=>{const ph=phase();if(ph!=lastPh){lastPh=ph;if(ph=='repos'){edit=false;picked=picked;pn.classList.remove('shut','open');const eb=pn.querySelector('[data-a=edit]');if(eb)setL(eb,'✋','Editar')}if(ph=='scan')pn.classList.remove('open','shut')}
   pn.dataset.ph=ph;pn.classList.toggle('ed',edit&&(ph=='locked'||ph=='live'))};
- if(o.space&&o.space.setNudge)o.space.setNudge((n,d)=>{const g=G.get(n);if(g&&g.on)g.p.add(d)});
+ if(o.space&&o.space.setNudge)o.space.setNudge((n,D)=>{const g=G.get(n);if(g&&g.on){g.p.applyMatrix4(D);g.q.premultiply(new T.Quaternion().setFromRotationMatrix(D))}});
  const ripple=(px,py)=>{const r=layer.getBoundingClientRect(),d=document.createElement('div');d.className='tr';d.style.left=(px-r.left)+'px';d.style.top=(py-r.top)+'px';layer.appendChild(d);setTimeout(()=>d.remove(),650)};
  const ray=(px,py)=>{const c=o.getCam(),r=layer.getBoundingClientRect();c.updateWorldMatrix&&c.updateWorldMatrix(false,false);
   const inv=c.projectionMatrix.clone().invert(),a=new T.Vector3().setFromMatrixPosition(c.matrixWorld),b=new T.Vector3((px-r.left)/r.width*2-1,-(py-r.top)/r.height*2+1,.5).applyMatrix4(inv).applyMatrix4(c.matrixWorld);
@@ -263,10 +267,10 @@ function controls(o){
   else if(mode=='rot'){if(Math.abs(dx)>=Math.abs(dy)){turn(n,f,f.up,dx*.012);spin=spin*.6+dx*.012*.4;acc+=dx*.012;show(Math.round(acc*57.2958)+'°')}else{turn(n,f,f.right,dy*.012);spin=0}}
   else size(n,Math.exp(-dy*.006))});
  const end=e=>{if(!pts.delete(e.pointerId))return;
-  if(!pts.size){clearTimeout(busyT);busyT=setTimeout(()=>pn.classList.remove('busy'),650);if(mode=='rot'&&!multi&&moved>=8&&Math.abs(spin)>.004&&!locked)inertia=spin;spin=0}
+  if(!pts.size){clearTimeout(busyT);busyT=setTimeout(()=>pn.classList.remove('busy'),650);if(mode=='rot'&&!multi&&moved>=8&&Math.abs(spin)>.004&&!locked)inertia=spin;spin=0;if(edit&&moved>=8&&o.space&&o.space.liftNeeded){const tt=target();if(tt&&tt===o.getRoot())setTimeout(()=>{const dy=o.space.liftNeeded(tt);if(dy>.002){const g=goal(tt);g.p.y+=dy;g.on=true}},420)}}
   if(!pts.size&&!multi&&moved<8&&e.type=='pointerup'){ripple(e.clientX,e.clientY);const rc=ray(e.clientX,e.clientY),ph=phase();
    /* escaneando o reposicionando: un toque coloca / confirma */
-   if(ph=='scan'||ph=='repos'){if(!locked&&o.empty){G.clear();o.empty()}return}
+   if(ph=='scan'||ph=='repos')return;
    if(edit&&one&&!locked&&pickItem(rc)){o.tap(rc);return}
    if(o.tap(rc))return;
    if(o.space){const it=!locked&&pickItem(rc);if(it){sel=it;picked=true;vib(10);say('Seleccionado: '+((it.userData&&it.userData.name)||'objeto')+' · Reposicionar lo llevará a otra superficie')}else if(picked){picked=false;sel=null;say('Selección quitada')}}
@@ -278,7 +282,7 @@ function controls(o){
   if(m){mode=m;pn.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x==b));const sg=pn.querySelector('.seg');if(sg)sg.style.setProperty('--i',[...sg.children].indexOf(b))}
   else if(a=='edit'){edit=!edit;setL(b,edit?'✔':'✋',edit?'Listo':'Editar');render();say(edit?'Edición: arrastra · pellizca para tamaño y giro · toca un objeto para elegirlo':'Edición terminada: el objeto queda fijo en el mundo')}
   else if(a=='repos'){const n=picks()&&vis(sel)?sel:o.getRoot();if(!n||!o.space)return;edit=false;inertia=0;G.delete(n);const eb=pn.querySelector('[data-a=edit]');if(eb)setL(eb,'✋','Editar');o.space.begin(n);render()}
-  else if(a=='confirm'){o.space.confirm()}
+  else if(a=='place'){if(o.empty){G.clear();o.empty()}}
   else if(a=='cancel'){o.space.cancel()}
   else if(a=='target'){one=!one;sel=null;picked=false;b.classList.toggle('on',one);setL(b,one?'🧩':'🎬',one?'Un objeto':'Toda la escena');say(one?'Toca un objeto y arrástralo':'Ajustando toda la escena')}
   else if(a=='reset'){saved.forEach(([p,q,s],n)=>{const g=goal(n);g.p.copy(p);g.q.copy(q);g.s.copy(s);g.raw=s.x;g.on=true});saved.clear();say('Posición restaurada')}
@@ -319,71 +323,78 @@ function shadow(T,renderer,scene,lt){
    blob.material.opacity=clamp(.55*Math.exp(-hg/(hz*.7+.01))*(.6+.4*lv),0,.6)},
   destroy(){scene.remove(l,l.target,fl,blob);if(l.shadow.map)l.shadow.map.dispose();bt.dispose();blob.material.dispose();blob.geometry.dispose();renderer.shadowMap.enabled=was;renderer.shadowMap.type=wt;dirty()}}}
 
-/* escaneo del espacio: planos, oclusión, retícula suave, vista previa, anclaje al mundo, base exacta sobre el plano y reposicionado */
+/* colocación estilo Aero / Quick Look: retícula -> "Colocar" -> ancla en el mundo -> objeto inmóvil; "Reposicionar" suelta el ancla y repite */
 function space(o){
- const T=o.T,sh=shadow(T,o.renderer,o.scene,o.light),MAX=1500,buf=new Float32Array(MAX*3),geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(buf,3));geo.setDrawRange(0,0);
+ const T=o.T,sh=shadow(T,o.renderer,o.scene,o.light),MAX=1500,OK=8,buf=new Float32Array(MAX*3),geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(buf,3));geo.setDrawRange(0,0);
  const dots=new T.Points(geo,new T.PointsMaterial({color:0x4ade80,size:.012,transparent:true,opacity:.85,depthWrite:false}));dots.frustumCulled=false;o.scene.add(dots);
- const cells=new Set(),lines=new Map(),last=new T.Vector3();let n=0,stable=0,show=true,occ=true,pending=false,anchor=null,ap=null,floor=0,ticket=0,said='',dead=false,cur=false,rootRef=null,gc=0;
- let repos=false,repNode=null,nudge=null,settleUntil=0,clampT=0,offT=0,anim=null;const origL=new T.Vector3(),off=new T.Vector3();
+ const cells=new Set(),lines=new Map(),last=new T.Vector3();let n=0,stable=0,show=true,occ=true,anchor=null,apInv=null,floor=0,ticket=0,said='',dead=false,rootRef=null,st='scan',tgt=null,waitUntil=0,reanchor=false,freeTry=false,nudge=null;
  /* retícula: aro + disco + marcas giratorias */
- const rt=o.ret,rm=rt.material;rm.transparent=true;const mats=[rm],ops=[1],deco=new T.Group(),dash=new T.Group();
- const dm=(g,op,parent)=>{const m=new T.MeshBasicMaterial({color:0x9b5de5,transparent:true,opacity:op,depthWrite:false,side:2});mats.push(m);ops.push(op);const me=new T.Mesh(g,m);parent.add(me);return me};
+ const rt=o.ret,rm=rt.material;rm.transparent=true;const mats=[rm],deco=new T.Group(),dash=new T.Group();
+ const dm=(g,op,parent)=>{const m=new T.MeshBasicMaterial({color:0x9b5de5,transparent:true,opacity:op,depthWrite:false,side:2});mats.push(m);const me=new T.Mesh(g,m);parent.add(me);return me};
  dm(new T.CircleGeometry(.12,48).rotateX(-Math.PI/2),.16,deco);dm(new T.CircleGeometry(.008,16).rotateX(-Math.PI/2),.95,deco);
  for(let i=0;i<8;i++)dm(new T.RingGeometry(.168,.178,6,1,i*Math.PI/4,Math.PI/6).rotateX(-Math.PI/2),.9,dash);
  deco.add(dash);rt.add(deco);const tint=c=>mats.forEach(m=>m.color.set(c));
- const rip=new T.Mesh(new T.RingGeometry(.9,1,48).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false}));rip.visible=false;o.scene.add(rip);let ripT=0;
+ const rip=new T.Mesh(new T.RingGeometry(.9,1,48).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false}));rip.visible=false;o.scene.add(rip);let ripT=0;const rpos=new T.Vector3();
  const gc2=document.createElement('canvas');gc2.width=gc2.height=64;const gx=gc2.getContext('2d');gx.fillStyle='rgba(255,255,255,.07)';gx.fillRect(0,0,64,64);gx.strokeStyle='rgba(255,255,255,.85)';gx.lineWidth=3;gx.strokeRect(0,0,64,64);
  const gt=new T.CanvasTexture(gc2);gt.wrapS=gt.wrapT=T.RepeatWrapping;gt.repeat.set(4,4);
  const occM=new T.MeshBasicMaterial({colorWrite:false,side:2,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2});
  const say=t=>{if(t!=said){said=t;o.msg(t)}};
- const drop=()=>{ticket++;if(anchor){try{anchor.delete()}catch(e){}}anchor=ap=null};
- const ghost=(r,on)=>r.traverse(m=>{if(!m.material)return;[].concat(m.material).forEach(mt=>{if(!mt)return;
-  if(on&&!mt.userData._g){mt.userData._g=[mt.opacity,mt.transparent];mt.transparent=true;mt.opacity*=.5}else if(!on&&mt.userData._g){mt.opacity=mt.userData._g[0];mt.transparent=mt.userData._g[1];delete mt.userData._g}})});
- const sp=new T.Vector3(),sq=new T.Quaternion(),sc=new T.Vector3(1,1,1),tp=new T.Vector3(),tq=new T.Quaternion(),ts=new T.Vector3(),rpos=new T.Vector3();let has=false,app=0,tNow=performance.now();
+ const drop=()=>{ticket++;if(anchor){try{anchor.delete()}catch(e){}}anchor=apInv=null};
+ const sp=new T.Vector3(),sq=new T.Quaternion(),sc=new T.Vector3(1,1,1),tp=new T.Vector3(),tq=new T.Quaternion(),ts=new T.Vector3();let has=false,app=0,tNow=performance.now();
  const dispose=e=>{[e.l,e.g,e.oc].forEach(m=>{o.scene.remove(m);m.geometry.dispose()});e.g.material.dispose()};
  /* geometría real del modelo: caja envolvente en mundo (ignora luces auxiliares y objetos ocultos) */
  const bb=new T.Box3(),tb=new T.Box3(),wv=new T.Vector3(),cv=new T.Vector3(),tv=new T.Vector3();
- const bounds=node=>{node.updateWorldMatrix(true,true);bb.makeEmpty();node.traverse(m=>{if(!m.isMesh||!m.geometry)return;let p=m;while(p){if(!p.visible||(p.userData&&p.userData.lt))return;if(p===node)break;p=p.parent}
+ const bounds=node=>{node.updateWorldMatrix(true,true);bb.makeEmpty();node.traverse(m=>{if(!m.isMesh||!m.geometry)return;let p=m;while(p){if(p!==node&&!p.visible||(p.userData&&p.userData.lt))return;if(p===node)break;p=p.parent}
   if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();if(m.geometry.boundingBox.isEmpty())return;tb.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);bb.union(tb)});return bb};
- /* coloca el nodo con el centro de su base sobre el punto P: la parte más baja queda exactamente en el plano */
- const aim=(node,P,force)=>{const now=performance.now();if(force||now-offT>150){offT=now;const b=bounds(node);node.getWorldPosition(wv);if(b.isEmpty())off.set(0,0,0);else{b.getCenter(cv);off.set(wv.x-cv.x,wv.y-b.min.y,wv.z-cv.z)}}
-  tv.copy(P).add(off);if(node.parent)node.parent.worldToLocal(tv);node.position.copy(tv)};
- const ph=()=>!cur?'scan':repos?'repos':'locked';
+ /* una sola vez: centro de la base del modelo sobre el punto del plano, parte más baja exactamente en el plano */
+ const seat=(node,P)=>{const b=bounds(node);node.getWorldPosition(wv);if(b.isEmpty())tv.copy(P);else{b.getCenter(cv);tv.set(P.x+wv.x-cv.x,P.y+wv.y-b.min.y,P.z+wv.z-cv.z)}
+  if(node.parent)node.parent.worldToLocal(tv);node.position.copy(tv);node.updateMatrixWorld(true)};
+ const am=new T.Matrix4(),dmx=new T.Matrix4(),qd=new T.Quaternion(),pv=new T.Vector3(),sv=new T.Vector3(),fv=new T.Vector3();
  return{
-  ready:()=>stable>=12,placed:()=>cur,phase:ph,repositioning:()=>repos,floorY:()=>floor,setNudge(f){nudge=f},togglePlanes(){return show=!show},toggleShadow:()=>sh.toggle(),toggleOcclusion(){return occ=!occ},
-  place(root){if(stable<12||!has){said='';say('Aún escaneando: mantén el aro quieto hasta que se ponga verde');return false}
-   drop();rootRef=root;root.visible=true;ghost(root,false);aim(root,sp,true);floor=sp.y;cur=true;repos=false;pending=true;said='';say('Colocado ✔ Queda fijo en el mundo · usa “Reposicionar” para moverlo');
-   const t=performance.now();anim={t0:t,y:0};settleUntil=t+4000;ripT=t;rpos.set(sp.x,sp.y+.003,sp.z);rip.quaternion.copy(sq);vib(14);return true},
-  /* modo edición: el objeto se despega, sigue al retículo sobre cualquier superficie y se confirma sin reiniciar la sesión */
-  begin(node){if(!cur||repos)return false;repNode=node||rootRef;if(!repNode)return false;repos=true;origL.copy(repNode.position);offT=0;anim=null;settleUntil=0;ghost(repNode,true);said='';say('Apunta a la nueva superficie y toca “Confirmar”');vib(10);return true},
-  confirm(){if(!repos)return false;if(!has||stable<6){said='';say('Apunta a una superficie y espera el aro verde');return false}
-   const node=repNode;aim(node,sp,true);ghost(node,false);repos=false;repNode=null;const t=performance.now();
-   if(node===rootRef){drop();floor=sp.y;pending=true;anim={t0:t,y:0};settleUntil=t+4000}
-   ripT=t;rpos.set(sp.x,sp.y+.003,sp.z);rip.quaternion.copy(sq);vib(14);said='';say('Posición confirmada ✔');return true},
-  cancel(){if(!repos)return false;const node=repNode;node.position.copy(origL);ghost(node,false);repos=false;repNode=null;said='';say('Reposición cancelada');return true},
-  frame(fr,res,root,placed){if(dead)return;rootRef=root;cur=placed;const ref=o.renderer.xr.getReferenceSpace(),now=performance.now(),dt=Math.min(.1,(now-tNow)/1000);tNow=now;
-   const pose=res.length&&res[0].getPose(ref),p0=ph();
+  ready:()=>stable>=OK,placed:()=>st=='locked'||st=='repos',phase:()=>st=='scan'?'scan':st=='repos'?'repos':'locked',repositioning:()=>st=='repos',floorY:()=>floor,setNudge(f){nudge=f},togglePlanes(){return show=!show},toggleShadow:()=>sh.toggle(),toggleOcclusion(){return occ=!occ},
+  /* evita que el objeto quede bajo el suelo después de editar tamaño o altura */
+  liftNeeded(node){const b=bounds(node);return b.isEmpty()?0:Math.max(0,floor-b.min.y)},
+  /* "Colocar": el objeto aparece (y se ancla) en el siguiente cuadro XR, justo donde está el retículo */
+  place(root){if(st!='scan')return false;if(stable<OK||!has){said='';say('Aún escaneando: mueve el celular despacio hasta que el aro se ponga verde');return false}
+   rootRef=root;tgt=root;st='placing';waitUntil=performance.now()+2500;return true},
+  /* "Reposicionar": suelta el ancla, muestra el retículo y deja el objeto quieto hasta pulsar "Colocar" */
+  begin(node){if(st!='locked')return false;tgt=node||rootRef;if(!tgt)return false;if(tgt===rootRef)drop();st='repos';said='';say('Apunta a la nueva superficie y pulsa “Colocar”');return true},
+  confirm(){if(st!='repos')return false;if(stable<OK||!has){said='';say('Apunta a una superficie y espera el aro verde');return false}st='placing';waitUntil=performance.now()+2500;return true},
+  cancel(){if(st!='repos')return false;st='locked';if(tgt===rootRef){reanchor=true;freeTry=false}tgt=null;said='';say('Reposición cancelada');return true},
+  frame(fr,res,root,placed){if(dead)return;rootRef=root;const ref=o.renderer.xr.getReferenceSpace(),now=performance.now(),dt=Math.min(.1,(now-tNow)/1000);tNow=now;
+   const pose=res.length&&res[0].getPose(ref);
    if(pose){const m=new T.Matrix4().fromArray(pose.transform.matrix);m.decompose(tp,tq,ts);const p=tp,flat=new T.Vector3().setFromMatrixColumn(m,1).y>.9;
     stable=p.distanceTo(last)<.025?Math.min(stable+1,30):0;last.copy(p);
     const key=Math.round(p.x*25)+','+Math.round(p.y*25)+','+Math.round(p.z*25);if(!cells.has(key)&&n<MAX){cells.add(key);buf.set([p.x,p.y,p.z],n*3);geo.setDrawRange(0,++n);geo.attributes.position.needsUpdate=true}
     if(!has||sp.distanceTo(p)>.6){sp.copy(p);sq.copy(tq);has=true}else{sp.lerp(p,damp(dt,10));sq.slerp(tq,damp(dt,8))}
-    app=Math.min(1,app+dt*4);sc.setScalar((stable>=12?1+.045*Math.sin(now*.006):1)*(.55+.45*back(app)));o.ret.matrix.compose(sp,sq,sc);
-    tint(stable>=12?0x22c55e:0xfacc15);dash.rotation.y=now*.0008;
-    if(p0=='scan')say(stable<12?'Escaneando… mueve el celular despacio sobre la mesa ('+Math.min(100,Math.round(n/.6))+'%)':(flat?'✔ Superficie horizontal lista: toca para colocar':'✔ Plano inclinado o pared: toca para colocar'));
-    else if(p0=='repos')say(stable<6?'Escaneando la nueva superficie…':'Toca “Confirmar” o la pantalla para colocarlo aquí')
-   }else{stable=0;has=false;app=0;if(p0=='scan')say('Buscando superficies… apunta a una zona con textura y buena luz');else if(p0=='repos')say('Buscando superficies…')}
-   mats.forEach((m,i)=>m.opacity=ops[i]);
-   /* vista previa translúcida con la base apoyada en el plano (al escanear y al reposicionar) */
-   if(p0=='scan'){if(pose&&has){root.visible=true;aim(root,sp);if(gc++%20==0)ghost(root,true)}else root.visible=false}
-   else if(p0=='repos'&&repNode&&pose&&has){aim(repNode,sp);if(gc++%20==0)ghost(repNode,true)}
-   if(pending&&pose&&p0=='locked'&&res[0].createAnchor){pending=false;const t=++ticket;res[0].createAnchor().then(a=>{if(dead||t!=ticket){a.delete();return}anchor=a}).catch(()=>{})}
-   /* anclaje: el objeto sigue al mundo (no a la cámara) corrigiendo la deriva del tracking */
-   if(anchor&&(!fr.trackedAnchors||fr.trackedAnchors.has(anchor))){const q=fr.getPose(anchor.anchorSpace,ref);if(q){const c=new T.Vector3().copy(q.transform.position);if(ap){const d=c.clone().sub(ap);floor+=d.y;if(repos&&repNode===root)origL.add(d);else{root.position.add(d);nudge&&nudge(root,d)}}ap=c}}
-   if(anim){const t=Math.min(1,(now-anim.t0)/550),y=.04*(1-cub(t));if(anim.node!==false){root.position.y+=y-anim.y}anim.y=y;if(t>=1)anim=null}
-   /* apoyo exacto: la base nunca atraviesa el suelo ni queda flotando (se reajusta mientras terminan de cargar los modelos) */
-   if(p0=='locked'&&!anim&&now-clampT>120){clampT=now;const b=bounds(root);if(!b.isEmpty()){const dy=floor-b.min.y;if(now<settleUntil?Math.abs(dy)>.001:dy>.002){const d=new T.Vector3(0,dy,0);root.position.add(d);nudge&&nudge(root,d)}}}
+    app=Math.min(1,app+dt*4);sc.setScalar((stable>=OK?1+.045*Math.sin(now*.006):1)*(.55+.45*back(app)));o.ret.matrix.compose(sp,sq,sc);
+    tint(stable>=OK?0x22c55e:0xfacc15);dash.rotation.y=now*.0008;
+    if(st=='scan')say(stable<OK?'Escaneando… mueve el celular despacio sobre la mesa ('+Math.min(100,Math.round(n/.6))+'%)':(flat?'✔ Superficie lista: pulsa “Colocar”':'✔ Plano inclinado o pared: pulsa “Colocar”'));
+    else if(st=='repos')say(stable<OK?'Escaneando la nueva superficie…':'Pulsa “Colocar” para llevarlo aquí')
+   }else{stable=0;has=false;app=0;if(st=='scan')say('Buscando superficies… apunta a una zona con textura y buena luz');else if(st=='repos')say('Buscando superficies…')}
+   /* modo colocación: el modelo no se muestra ni se mueve; solo el retículo */
+   if(st=='scan')root.visible=false;
+   /* fijación definitiva: posición calculada UNA vez con la caja envolvente y ancla creada con este mismo resultado de Hit Test */
+   if(st=='placing'){
+    if(!pose||!has){say('Apunta a una superficie para colocarlo')}
+    else{const node=tgt||root,b=bounds(node);
+     if(b.isEmpty()&&now<waitUntil)say('Cargando modelo…');
+     else{node.visible=true;seat(node,tp);
+      if(node===root){floor=tp.y;drop();freeTry=false;
+       if(res[0].createAnchor){const t=++ticket;res[0].createAnchor().then(a=>{if(dead||t!=ticket){try{a.delete()}catch(e){}return}anchor=a;apInv=null}).catch(()=>{if(!freeTry){freeTry=true;reanchor=true}})}else reanchor=true}
+      st='locked';tgt=null;ripT=now;rpos.set(tp.x,tp.y+.003,tp.z);rip.quaternion.copy(sq);try{navigator.vibrate&&navigator.vibrate(14)}catch(e){}
+      said='';say('Colocado ✔ Queda fijo en el mundo: camina a su alrededor · “Reposicionar” para moverlo')}}}
+   /* respaldo: ancla libre en la pose actual del objeto (cancelar reposición o dispositivos sin anclas en Hit Test) */
+   if(reanchor&&st=='locked'&&fr.createAnchor&&typeof XRRigidTransform!='undefined'){reanchor=false;try{root.updateMatrixWorld(true);const P=root.getWorldPosition(new T.Vector3()),Q=root.getWorldQuaternion(new T.Quaternion()),t=++ticket;
+     if(anchor){try{anchor.delete()}catch(e){}anchor=apInv=null}
+     fr.createAnchor(new XRRigidTransform({x:P.x,y:P.y,z:P.z},{x:Q.x,y:Q.y,z:Q.z,w:Q.w}),ref).then(a=>{if(dead||t!=ticket){try{a.delete()}catch(e){}return}anchor=a;apInv=null}).catch(()=>{})}catch(e){}}
+   /* el ancla corrige la deriva del tracking: es la única actualización de pose del objeto colocado */
+   if(anchor&&st=='locked'&&(!fr.trackedAnchors||fr.trackedAnchors.has(anchor))){const q=fr.getPose(anchor.anchorSpace,ref);if(q){am.fromArray(q.transform.matrix);
+     if(!apInv)apInv=am.clone().invert();else{dmx.multiplyMatrices(am,apInv);dmx.decompose(pv,qd,sv);
+      if(pv.length()>.0004||2*Math.acos(Math.min(1,Math.abs(qd.w)))>.002){root.updateMatrix();root.matrix.premultiply(dmx);root.matrix.decompose(root.position,root.quaternion,root.scale);root.updateMatrixWorld(true);
+       fv.set(root.position.x,floor,root.position.z).applyMatrix4(dmx);floor=fv.y;nudge&&nudge(root,dmx);apInv.copy(am).invert()}}}}
    if(ripT){const t=(now-ripT)/900;if(t>=1){rip.visible=false;ripT=0}else{rip.visible=true;rip.position.copy(rpos);rip.scale.setScalar(.08+.5*cub(t));rip.material.opacity=.7*(1-t)}}
-   const aid=p0!='locked';
+   const aid=st=='scan'||st=='repos';
    const found=fr.detectedPlanes;if(found){found.forEach(pl=>{const q=fr.getPose(pl.planeSpace,ref);if(!q)return;let e=lines.get(pl);
       if(!e){const col=pl.orientation=='vertical'?0xfb923c:0x38bdf8;e={at:-1,t0:now,l:new T.LineLoop(new T.BufferGeometry(),new T.LineBasicMaterial({color:col,transparent:true,opacity:.9})),
        g:new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({map:gt,color:col,transparent:true,opacity:0,depthWrite:false,side:2})),oc:new T.Mesh(new T.BufferGeometry(),occM)};
@@ -394,11 +405,11 @@ function space(o){
       e.l.matrix.fromArray(q.transform.matrix);e.g.matrix.copy(e.l.matrix);e.oc.matrix.copy(e.l.matrix);
       e.l.visible=show&&aid;e.g.visible=show&&aid;e.g.material.opacity=Math.min(1,(now-e.t0)/700)*.5;e.oc.visible=occ});
      lines.forEach((e,pl)=>{if(!found.has(pl)){dispose(e);lines.delete(pl)}})}
-   /* ayudas visuales solo al escanear o reposicionar */
+   /* retícula y ayudas solo al escanear o reposicionar */
    dots.visible=show&&aid;o.ret.visible=!!pose&&aid;
-   const sy=p0=='locked'?floor:(pose&&has?sp.y:floor);
-   sh.update(p0=='locked'||(pose&&has)?(p0=='repos'&&repNode?repNode:root):null,new T.Vector3(root.position.x,sy,root.position.z),new T.Vector3(0,1,0),Math.max(1,root.scale.x),o.light.dirVector())},
-  destroy(){dead=true;drop();if(rootRef)ghost(rootRef,false);if(repNode)ghost(repNode,false);sh.destroy();o.scene.remove(dots,rip);rt.remove(deco);lines.forEach(dispose);lines.clear();geo.dispose();gt.dispose();occM.dispose();mats.slice(1).forEach(m=>m.dispose())}}}
+   const lk=st=='locked'&&root.visible;
+   sh.update(lk?root:null,new T.Vector3(root.position.x,floor,root.position.z),new T.Vector3(0,1,0),Math.max(1,root.scale.x),o.light.dirVector())},
+  destroy(){dead=true;drop();sh.destroy();o.scene.remove(dots,rip);rt.remove(deco);lines.forEach(dispose);lines.clear();geo.dispose();gt.dispose();occM.dispose();mats.slice(1).forEach(m=>m.dispose())}}}
 
 /* utilidades WebXR para Android (Chrome + ARCore): soporte, inicio con reintentos y pantalla activa */
 function awake(s){try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>s.addEventListener('end',()=>{try{l.release()}catch(e){}})).catch(()=>{})}catch(e){}}
@@ -479,7 +490,7 @@ async function surface(p){const ok=await window.ARKit.supported();if(!ok)return 
  scene.add(new T.AmbientLight(0xffffff,.9),root);root.visible=false;
  JSON.parse(p.scene).objs.forEach(x=>{const o=mk(x,gl,nm,mixers);if(o){root.add(o);if(o.userData.ev.t!='none')tops.push(o)}});
  const ret=new T.Mesh(new T.RingGeometry(.12,.15,32).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x9b5de5}));ret.matrixAutoUpdate=false;ret.visible=false;scene.add(ret);
- renderer.xr.setReferenceSpaceType('local');$('cam').style.display='block';$('cm').textContent='Mueve el celular y toca para colocar';
+ renderer.xr.setReferenceSpaceType('local');$('cam').style.display='block';$('cm').textContent='Mueve el celular despacio hasta ver el retículo';
  let s;try{$('cam').classList.add('xr');s=await window.ARKit.start($('cam'));await renderer.xr.setSession(s)}catch(e){console.error(e);try{s&&s.end()}catch(x){}$('cam').classList.remove('xr');renderer.dispose();$('mv').innerHTML='';$('cm').textContent='AR con anclaje no disponible ('+((e&&e.name)||'error')+'): usando modo cámara';return flat(p)}
  const hs=await s.requestHitTestSource({space:await s.requestReferenceSpace('viewer')}),ctl=renderer.xr.getController(0),rc=new T.Raycaster();scene.add(ctl);let placed=false;
  kl=window.ARKit.light(T,scene,renderer);
@@ -606,7 +617,7 @@ R.domElement.addEventListener('pointerup',e=>{if(!dn||Math.hypot(e.clientX-dn[0]
 $('pv').onclick=()=>{play=!play;$('pv').classList.toggle('on',play);$('pv').textContent=play?'■ Editar':'▶ Vista previa';grid.visible=!play;pick(sel)};
 const q=new THREE.Vector3(),wv=new THREE.Vector3();
 R.setAnimationLoop((t,fr)=>{if(fr&&xl)xl.xr(fr);if(fr&&hs){hitU(fr);xsp&&xsp.frame(fr,fr.getHitTestResults(hs),root,placed)}const dt=clock.getDelta();xkc&&xkc.tick(dt);mixers.forEach(m=>m.update(dt));const pnow=performance.now();
- root.children.forEach(o=>{const p=o.userData.pop;if(p){const t=Math.min(1,(pnow-p.t)/420),c1=1.70158,e=1+(c1+1)*Math.pow(t-1,3)+c1*Math.pow(t-1,2);o.scale.copy(p.s).multiplyScalar(Math.max(.01,e));if(t>=1)delete o.userData.pop}if(o.userData.look){cam.getWorldPosition(q);if(R.xr.isPresenting){o.getWorldPosition(wv);q.y=wv.y}o.lookAt(q)}});if(!R.xr.isPresenting)oc.update();R.render(S,cam)});
+ root.children.forEach(o=>{const p=o.userData.pop;if(p){const t=Math.min(1,(pnow-p.t)/420),c1=1.70158,e=1+(c1+1)*Math.pow(t-1,3)+c1*Math.pow(t-1,2);o.scale.copy(p.s).multiplyScalar(Math.max(.01,e));if(t>=1)delete o.userData.pop}if(o.userData.look&&!R.xr.isPresenting){cam.getWorldPosition(q);o.lookAt(q)}});if(!R.xr.isPresenting)oc.update();R.render(S,cam)});
 if(navigator.xr)navigator.xr.isSessionSupported('immersive-ar').then(ok=>{if(ok)$('ar').style.display=''}).catch(()=>{});
 $('ar').onclick=async()=>{try{R.xr.enabled=true;const s=await navigator.xr.requestSession('immersive-ar',{optionalFeatures:['local-floor']});
  const bg=S.background;S.background=null;grid.visible=false;tc.detach();root.position.set(0,0,-1.5);R.xr.setReferenceSpaceType('local-floor');await R.xr.setSession(s);
@@ -632,7 +643,7 @@ const ret=new THREE.Mesh(new THREE.RingGeometry(.12,.15,32).rotateX(-Math.PI/2),
 let hs=null,placed=false,xl=null,xsp=null,xkc=null;
 function hitU(fr){const r=fr.getHitTestResults(hs);if(r.length){ret.visible=true;ret.matrix.fromArray(r[0].getPose(R.xr.getReferenceSpace()).transform.matrix)}else ret.visible=false}
 $('ar').onclick=async()=>{const cam3=$('cam'),cm=$('cm');try{R.xr.enabled=true;R.xr.setReferenceSpaceType('local');
- cam3.classList.add('xr');cam3.style.display='block';cm.textContent='Mueve el celular y toca para colocar';
+ cam3.classList.add('xr');cam3.style.display='block';cm.textContent='Mueve el celular despacio hasta ver el retículo';
  const s=await ARKit.start(cam3);
  const bg=S.background,rq=root.quaternion.clone(),rsc=root.scale.clone();S.background=null;grid.visible=false;gr.visible=false;if(rp)rp.visible=false;tc.detach();root.visible=false;placed=false;
  await R.xr.setSession(s);const vs=await s.requestReferenceSpace('viewer');hs=await s.requestHitTestSource({space:vs});
